@@ -2,16 +2,18 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="走进罗山高中新校区教学楼。在长廊、教室和中庭之间，重温晴日、初雪与晚自习。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect rx='10' width='48' height='48' fill='%23172d3d'/%3E%3Cpath d='M11 35V13l13 4 13-4v22M17 16v17m14-17v17M11 24l13 4 13-4' fill='none' stroke='%23fff8e9' stroke-width='3'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#172d3d"><title>罗山高中 · 新校区教学楼</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#182e3b;color:#fff;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;user-select:none;-webkit-user-select:none}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#182e3b;color:#fff;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;user-select:none;-webkit-user-select:none}
 canvas#world,#veil,#boot,.shade{position:fixed;inset:0;width:100%;height:100%}#world{display:block;touch-action:none;cursor:grab}#world:active{cursor:grabbing}svg{width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #ui,.shade,#veil,#boot{transition:opacity .32s;pointer-events:none}.shade{background:linear-gradient(180deg,rgba(9,24,36,.37),transparent 19%,transparent 73%,rgba(7,15,24,.46))}
 button{display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;outline-offset:3px;cursor:pointer;white-space:nowrap;color:inherit;background:transparent;border:0;padding:0;transition:background-color .16s,color .16s,opacity .16s}
 button:hover{background:#ffffff20}button:focus-visible{outline:2px solid #ffe3aa}button:active{opacity:.75}
 header,footer,#controls,#hint,#pad,.toolcolumn{position:fixed;display:flex;align-items:center;pointer-events:auto}header{top:max(28px,env(safe-area-inset-top));left:34px;gap:13px;pointer-events:none;color:#fff;text-shadow:0 1px 14px #10233375}
 .logo{width:44px;height:44px;stroke-width:1.35;filter:drop-shadow(0 2px 7px #0002)}
-h1{letter-spacing:.14em;font:600 25px/1.2 STSong,SimSun,serif;margin:0 0 5px}.sub{font-size:12px;letter-spacing:.18em;opacity:.94}
+h1{letter-spacing:.14em;font:600 25px/1.2 STSong,SimSun,"Noto Serif CJK SC",serif;margin:0 0 5px}.sub{font-size:12px;letter-spacing:.18em;opacity:.94}
 #controls{right:29px;top:max(28px,env(safe-area-inset-top));gap:10px}
 .glass,.round{background:#15232ecc;border:1px solid #ffffff36;box-shadow:0 5px 24px #1228371c;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .glass{display:flex;align-items:center;gap:2px;border-radius:32px;padding:5px}
@@ -26,7 +28,7 @@ footer{bottom:max(30px,env(safe-area-inset-bottom));left:50%;transform:translate
 #boot,#veil{display:grid;place-items:center;background:#172b37}#veil{opacity:0;transition:opacity .19s}#boot{z-index:20;letter-spacing:.15em;pointer-events:auto}#boot>div{text-align:center;padding:1.7em}#boot #loadbar{height:2px;background:#ffffff2a;margin:24px auto;width:180px;border-radius:2px}#loadbar b{display:block;background:#fff;height:100%;width:10%;transition:width .41s}
 #boot .logo{margin-bottom:16px;width:58px;height:58px}#state{opacity:.89;font-size:13px}dialog{background:#f8f7f2;color:#1e3644;border:none;max-width:min(442px,94vw);max-height:85vh;padding:30px;border-radius:20px;box-shadow:0 14px 100px #0004;outline:none}dialog::backdrop{background:#0a1b26a6;backdrop-filter:blur(5px)}
 dialog #close{position:absolute;right:20px;top:20px;color:#334a58;border:1px solid #d5dbdc;border-radius:22px;width:34px;height:34px}
-h2{margin:0 0 19px;letter-spacing:.09em;font:600 23px/1.4 STSong,SimSun,serif}
+h2{margin:0 0 19px;letter-spacing:.09em;font:600 23px/1.4 STSong,SimSun,"Noto Serif CJK SC",serif}
 dl{display:grid;grid-template-columns:40% 60%;margin:0;gap:9px 0;line-height:1.6}dt,dd{margin:0}dt{color:#2b4758;font-weight:600}dd{color:#506771}dialog p{border-top:1px solid #ccc;padding-top:16px;margin:21px 0 0;line-height:1.8;color:#516770;font-size:13px}
 body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{position:fixed;right:12px;bottom:12px;opacity:0;pointer-events:none}body.clean #resume{opacity:.19;pointer-events:auto}body.clean #resume:hover{opacity:1}
 #pad{display:none;bottom:111px;left:20px;width:87px;height:87px;border-radius:50%;touch-action:none;border:1px solid #ffffff70;background:#17304036;place-items:center}
@@ -51,6 +53,17 @@ body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{
  #ui:has(#stairs:not([hidden])) #pad{bottom:67px;width:63px;height:63px;left:8px}
  .toolcolumn{right:9px;bottom:12px}
 }
+[hidden]{display:none!important}
+#settings{width:min(420px,94vw)}#settings-close{position:absolute;right:18px;top:18px;width:34px;height:34px;border:1px solid #d5dbdc;border-radius:50%}
+#settings label{display:block;font-size:14px;font-weight:600;margin:10px 0}
+#quality-select{width:100%;padding:12px 14px;border:1px solid #c5cece;border-radius:10px;background:#fff;color:#203947;font:inherit;cursor:pointer}
+#quality-status{font-size:12px;color:#577078;margin:8px 0 20px}
+#settings .motion-label{display:flex;align-items:center;gap:9px;font-weight:400}#motion{accent-color:#254b5a;width:17px;height:17px}
+#settings .settings-note{border-top:1px solid #d8dcdc;font-size:13px;line-height:1.8;margin:18px 0 0;padding-top:16px}
+#state{max-width:32em;letter-spacing:.04em;line-height:1.8}#boot-actions{margin-top:18px;display:flex;justify-content:center;gap:12px}#boot-actions a,#boot-actions button{padding:9px 16px;border-radius:24px;color:#fff;border:1px solid #ffffff66;text-decoration:none;letter-spacing:.02em;font:inherit}
+#recovery{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:#132735ec;color:#fff;text-align:center}#recovery>div{max-width:360px}#recovery h2{font:600 23px/1.4 "Noto Sans CJK SC",sans-serif}#recovery p{opacity:.85;line-height:1.8}#reload{margin:22px auto 0;padding:10px 20px;border:1px solid #ffffff80;border-radius:24px}
+@media(max-width:400px){#controls{right:10px;gap:4px}#moods button{width:27px}#controls .round{width:34px;height:34px}header{left:14px}h1{font-size:18px}.sub{font-size:9px;letter-spacing:.12em}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -65,6 +78,7 @@ body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{
 <symbol id="fold" viewBox="0 0 24 24"><path d="M3 10 22 2 15 22l-4-9-8-3Zm8 3L22 2M11 13l-3 5 4-2"/></symbol>
 <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
 <symbol id="again" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+<symbol id="tune" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/></symbol>
 </svg>
 <canvas id="world" aria-label="罗山高中新校区三维内院"></canvas><div id="veil"></div>
 <div id="ui"><div class="shade"></div>
@@ -75,6 +89,7 @@ body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{
 <button aria-pressed="false" title="初雪" aria-label="初雪"><svg><use href="#snow"/></svg><span>初雪</span></button>
 <button aria-pressed="false" title="晚自习" aria-label="晚自习"><svg><use href="#moon"/></svg><span>晚自习</span></button></nav>
 <button class="round" id="help" title="操作说明" aria-label="操作说明"><svg><use href="#info"/></svg></button>
+<button class="round" id="quality" title="画面设置" aria-label="画面设置"><svg><use href="#tune"/></svg></button>
 <button class="round" id="full" title="全屏" aria-label="全屏"><svg><use href="#out"/></svg></button>
 </div>
 <div id="hint"></div><footer>
@@ -102,6 +117,16 @@ body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{
 <p>依据校园照片、视频及卫星影像估算搭建。四楼有一间按照片布置的教室。按 9 查看书桌近景。漫游时可以穿过墙体，迷路时点击底部机位即可返回。</p>
 <p>三维模型与视觉素材 © 2026 gangqipengye-hub · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer" target="_blank">CC BY 4.0</a>　<a href="https://github.com/gangqipengye-hub/luoshan-high-school-3d" target="_blank" rel="noopener noreferrer">源码与许可</a></p>
 </dialog>
-<div id="boot"><div><svg class="logo"><use href="#mark"/></svg><h1>罗山高中</h1><div id="loadbar"><b></b></div><div id="state">正在打开教学楼模型</div></div></div>
+<dialog id="settings" aria-labelledby="settings-title">
+<button id="settings-close" aria-label="关闭画面设置"><svg><use href="#cross"/></svg></button>
+<h2 id="settings-title">看得舒服一些</h2>
+<label for="quality-select">画面质量</label>
+<select id="quality-select"><option value="auto">自动选择</option><option value="eco">流畅 · 适合手机</option><option value="balanced">均衡 · 日常浏览</option><option value="high">精细 · 更多画面细节</option></select>
+<div id="quality-status" aria-live="polite"></div>
+<label class="motion-label"><input type="checkbox" id="motion" checked>让雪花与纸页动起来</label>
+<p class="settings-note">如果转动画面不够顺畅，可以选择「流畅」。切换画质会保留当前视角，教学楼与教室的内容保持完整。</p>
+</dialog>
+<div id="recovery" hidden role="status"><div><h2>让画面休息一下</h2><p>浏览器暂时释放了三维画面资源，正在等待恢复。如果画面没有回来，可以重新打开。</p><button id="reload">重新打开校园</button></div></div>
+<div id="boot"><div><svg class="logo"><use href="#mark"/></svg><h1>罗山高中</h1><div id="loadbar"><b></b></div><div id="state" role="status" aria-live="polite">正在打开教学楼模型</div><div id="boot-actions" hidden><button id="retry">重新尝试</button><a href="https://github.com/gangqipengye-hub/luoshan-high-school-3d/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">下载完整工程</a></div></div></div>
 <script id="asset" type="application/octet-stream">__GLB__</script>
 <script>__SCRIPT__</script></body></html>
