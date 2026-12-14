@@ -5,13 +5,14 @@ const {pathToFileURL}=require('node:url')
 
 const mobileOnly=process.argv.includes('--mobile'),desktopOnly=process.argv.includes('--desktop')
 const controlsOnly=process.argv.includes('--controls')
-const full=mobileOnly||desktopOnly||controlsOnly||process.argv.includes('full')||process.argv.includes('--full')
+const effectsOnly=process.argv.includes('--effects')
+const full=mobileOnly||desktopOnly||controlsOnly||effectsOnly||process.argv.includes('full')||process.argv.includes('--full')
 const out=path.join(__dirname,'build')
 const url=pathToFileURL(path.resolve(__dirname,'../罗山高中·新校区/打开三维校园.html')).href
 const loadTimeout=Number(process.env.CHECK_LOAD_TIMEOUT)||120000
-const mode=mobileOnly?'mobile':desktopOnly?'desktop':controlsOnly?'controls':full?'full':'smoke'
+const mode=mobileOnly?'mobile':desktopOnly?'desktop':controlsOnly?'controls':effectsOnly?'effects':full?'full':'smoke'
 const report={startedAt:new Date().toISOString(),target:url,mode,checks:[],contexts:[],failures:[]}
-const reportPath=path.join(out,'browser-check'+(mobileOnly||desktopOnly||controlsOnly?'-'+mode:'')+'.json')
+const reportPath=path.join(out,'browser-check'+(mobileOnly||desktopOnly||controlsOnly||effectsOnly?'-'+mode:'')+'.json')
 fs.mkdirSync(out,{recursive:true})
 
 function launchOptions(){
@@ -56,7 +57,7 @@ async function view(page,n){
  await page.keyboard.press(String(n))
  await selected(page,'#views button',['中庭','长廊','教室','板报','庭前','鸟瞰','连廊','楼梯','课桌'][n-1])
 }
-async function clickVisible(page,selector){
+async function clickTarget(page,selector){
  // These controls are fixed in the viewport. Verify their hit target and send
  // real input without scroll-into-view waits that stall in software WebGL.
  const target=await page.locator(selector).evaluate(el=>{
@@ -67,8 +68,14 @@ async function clickVisible(page,selector){
     !el.disabled&&(el===hit||el.contains(hit))}
  })
  assert(target.usable,selector+' must be visible, enabled and receive input at its centre.')
+ return target
+}
+async function clickAt(page,target){
  if(target.touch)await page.touchscreen.tap(target.x,target.y)
  else await page.mouse.click(target.x,target.y)
+}
+async function clickVisible(page,selector){
+ await clickAt(page,await clickTarget(page,selector))
 }
 async function mood(page,n){
  await clickVisible(page,'#moods button:nth-child('+(n+1)+')')
@@ -129,13 +136,15 @@ async function quality(page,value){
  },value)
  await settle(page)
 }
-async function motion(page,enabled){
- await clickVisible(page,'#quality')
+async function motion(page,enabled,target){
+ if(target)await clickAt(page,target)
+ else await clickVisible(page,'#quality')
  await page.locator('#motion').setChecked(enabled)
  await page.locator('#settings-close').click()
  await settle(page)
 }
 async function desktop(page,record){
+ record.stage='initial load'
  await page.addInitScript(()=>{
   if(!sessionStorage.getItem('luoshan-check:seeded')){
    localStorage.setItem('luoshan:quality:v1','constructor')
@@ -149,7 +158,9 @@ async function desktop(page,record){
  await idle(page,'Sunny courtyard')
  pass('desktop: initial scene is ready and invalid quality cache falls back to auto')
  if(controlsOnly)return desktopControls(page,record)
+ if(effectsOnly)return desktopEffects(page,record)
  if(full){
+  record.stage='nine viewpoints'
   for(const [n,name] of [[2,'hall'],[3,'room'],[4,'art'],[5,'garden'],[6,'sky'],[7,'bridge'],[8,'stairs'],[9,'desk']]){
    await view(page,n)
    await shot(page,name)
@@ -170,23 +181,48 @@ async function desktop(page,record){
   await page.locator('#stairs').waitFor({state:'hidden'})
   pass('desktop: four stairs, reset and hidden controls')
  }
+ await desktopEffects(page,record)
+ if(full)await desktopControls(page,record)
+}
+async function desktopEffects(page,record){
+ const originalViewport=page.viewportSize()
+ // Hosted CI has software rendering. Keep the 1280x800 viewpoint and static
+ // quality checks, and isolate continuous-effects functionality at 960x720.
+ // This does not change product quality budgets or claim hardware performance.
+ await page.setViewportSize({width:960,height:720})
+ await settle(page)
+ const settingsTarget=await clickTarget(page,'#quality')
+ record.effects={
+  viewport:page.viewportSize(),settingsTarget,
+  diagnostics:await page.evaluate(()=>window.__campusDiagnostics.snapshot())
+ }
+ record.stage='snow frame progression'
  await mood(page,1);await animated(page)
- await motion(page,false);await idle(page,'Snow with motion disabled');await shot(page,'winter')
- await motion(page,true);await animated(page)
+ await motion(page,false,settingsTarget);await idle(page,'Snow with motion disabled');await shot(page,'winter')
+ record.stage='snow resume and pause before switching weather'
+ await motion(page,true,settingsTarget);await animated(page)
+ // Resume is already proven. Pause through the real UI before asking CDP to
+ // inspect another control, so a continuous WebGL queue cannot starve it.
+ await motion(page,false,settingsTarget);await idle(page,'Snow paused before switching weather')
  pass('desktop: idle rendering and motion pause/resume')
+ record.stage='night and paper'
  await mood(page,2);await view(page,7);await shot(page,'night')
  await clickVisible(page,'#paper')
  assert.equal(await page.locator('#paper').getAttribute('aria-pressed'),'true')
+ await motion(page,true,settingsTarget)
  await animated(page)
- await motion(page,false);await idle(page,'Paper with motion disabled')
+ await motion(page,false,settingsTarget);await idle(page,'Paper with motion disabled')
  await shot(page,'paper')
  await clickVisible(page,'#paper')
  assert.equal(await page.locator('#paper').getAttribute('aria-pressed'),'false')
- await motion(page,true)
+ await motion(page,true,settingsTarget)
+ await page.setViewportSize(originalViewport)
+ await settle(page)
+ record.effects.restoredViewport=page.viewportSize()
  pass('desktop: weather and paper animation controls')
- if(full)await desktopControls(page,record)
 }
 async function desktopControls(page,record){
+ record.stage='desktop input and static quality modes'
  await mood(page,0)
  await page.locator('#help').click()
  assert(await page.locator('#about').evaluate(el=>el.open),'Help dialog must open.')
@@ -352,7 +388,7 @@ async function runContext(browser,name,options,run){
   browser=await chromium.launch(options)
   report.browserVersion=browser.version()
   if(!mobileOnly)await runContext(browser,'desktop',{viewport:{width:1280,height:800},deviceScaleFactor:1},desktop)
-  if(full&&!desktopOnly&&!controlsOnly)await runContext(browser,'mobile',{
+  if(full&&!desktopOnly&&!controlsOnly&&!effectsOnly)await runContext(browser,'mobile',{
    viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true
   },mobile)
  }catch(error){report.failures.push(error.stack||error.message)}
