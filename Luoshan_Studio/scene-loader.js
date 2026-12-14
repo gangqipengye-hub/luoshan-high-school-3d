@@ -19,28 +19,12 @@ async function inlineBytes(node,onProgress){
 async function downloadBytes(url,onProgress){
   const response=await fetch(url,{credentials:'same-origin'})
   if(!response.ok)throw new Error('模型下载失败（'+response.status+'），请检查网络后重试。')
-  // Encoded responses are already decoded by fetch. Read them through the
-  // native body consumer: compressed Content-Length is not a progress total,
-  // and Chromium can abort a decoded gzip request after a manual reader ends.
-  const encoding=response.headers.get('content-encoding')
-  if(encoding&&encoding.trim().toLowerCase()!=='identity'){
-    onProgress(null)
-    return new Uint8Array(await response.arrayBuffer())
-  }
-  const total=Number(response.headers.get('content-length'))
-  if(!response.body)return new Uint8Array(await response.arrayBuffer())
-  const reader=response.body.getReader(),chunks=[]
-  let length=0
-  for(;;){
-    const {done,value}=await reader.read()
-    if(done)break
-    chunks.push(value);length+=value.length
-    onProgress(total?Math.min(length/total,1):null,length)
-  }
-  const bytes=new Uint8Array(length)
-  let offset=0
-  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
-  return bytes
+  // Use the native body consumer for reliable network completion. In tested
+  // Chromium, a manual reader can finish all bytes yet leave ERR_ABORTED in
+  // both raw and HTTP-encoded transfers. Download progress stays indeterminate;
+  // the offline Base64 decoder and later preparation stages report progress.
+  onProgress(null)
+  return new Uint8Array(await response.arrayBuffer())
 }
 
 export async function loadSceneBuffer(node,onProgress){

@@ -31,7 +31,7 @@ npm run build
 
 将 `dist/` 全部上传到 GitHub Pages 或其他静态网站即可部署。模型资源可以作为普通 gzip 二进制文件提供，浏览器会检查文件头后解压；如果服务器已经按 Content-Encoding 解压，也接受原始 GLB。此分支没有启用或发布 GitHub Pages。
 
-对于 Content-Encoding 响应，加载器通过浏览器原生 `response.arrayBuffer()` 完整读取，并显示下载提示，不使用压缩后的 Content-Length 计算解压数据进度。该路径修复了 Chromium 中手动 reader 已读完解码字节、原始请求却仍报告 `ERR_ABORTED` 的问题；普通 `.gz` 文件继续流式读取并显示接收进度。站点验收保留运行期间网络错误失败断言，同时比较浏览器实际收到的 GLB 长度和 SHA-256。
+外置模型统一通过浏览器原生 `response.arrayBuffer()` 完整读取。下载阶段显示提示，后续解包与贴图准备按阶段更新；不使用压缩后的 Content-Length 计算解压数据进度。真实网页检查发现，Chromium 的手动 reader 在普通 `.gz` 和 HTTP 内容编码两种路径均可能读完全部字节后仍报告 `ERR_ABORTED`；原生读取避免这一路径。站点验收保留运行期间网络错误失败断言，同时比较浏览器实际收到的 GLB 长度和 SHA-256。离线 Base64 解码继续分段显示进度。
 
 ## 模型压缩
 
