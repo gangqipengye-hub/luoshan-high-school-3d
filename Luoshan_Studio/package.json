@@ -1,9 +1,25 @@
 {
   "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@napi-rs/canvas": "^0.1.80",
     "esbuild": "^0.25.11",
     "gltf-validator": "^2.0.0-dev.3.10",
+    "meshoptimizer": "1.3.0",
     "playwright-core": "^1.55.0",
     "three": "^0.180.0"
+  },
+  "name": "luoshan-high-school-3d",
+  "version": "1.1.0-preview",
+  "private": true,
+  "scripts": {
+    "optimize": "node optimize-model.mjs",
+    "build": "npm run optimize && node build-site.cjs",
+    "build:offline": "node bundle.cjs --model build/campus-web.glb",
+    "check": "node check.cjs",
+    "check:full": "node check.cjs full",
+    "validate": "node validate.cjs",
+    "check:site": "node check-site.cjs"
   }
 }

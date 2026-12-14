@@ -7,6 +7,7 @@
 | 原创 Python、JavaScript、HTML、CSS、配置、建模和纹理生成脚本 | [MIT](LICENSE) |
 | 三维模型及其原创几何、材质、贴图、渲染图、场景截图、楼梯示意图 | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
 | 离线网页中的 Three.js 及随附模块 | [Three.js MIT](LICENSES/three.js-MIT.txt) |
+| 网页中的 meshoptimizer 模型解码器 | [meshoptimizer MIT](LICENSES/meshoptimizer-MIT.txt) |
 
 网页内嵌的模型和截图同样按 CC BY 4.0 发布。复制或改编这些视觉素材时，请保留作者名，附上作品来源、[许可链接](https://creativecommons.org/licenses/by/4.0/)并注明所做的修改。可直接使用下面的署名文字，并按实际使用情况修改末句。
 

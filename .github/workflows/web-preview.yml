@@ -1,0 +1,52 @@
+name: Build and check campus preview
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'improve/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campus-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Luoshan_Studio
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: Luoshan_Studio/package-lock.json
+      - run: npm ci
+      - run: npm run validate
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run check:full
+      - run: npm run check:site
+      - name: Keep validation evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: campus-validation
+          path: |
+            Luoshan_Studio/build/*.json
+            Luoshan_Studio/build/web_*.jpg
+            Luoshan_Studio/build/site-*.jpg
+          retention-days: 14
+      - name: Keep static website and offline viewer
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: luoshan-campus-preview
+          path: dist/
+          include-hidden-files: true
+          retention-days: 14

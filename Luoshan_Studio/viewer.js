@@ -1,13 +1,60 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'meshoptimizer/decoder';
 import views from './views.json';
-import {bounce,tiles,tileUniforms,tileShine} from './reflection.js'
+import {bounce,tiles,tileUniforms,tileShine,configureReflection} from './reflection.js'
+import {profiles,readPreference,savePreference,resolveQuality} from './quality.js'
+import {loadSceneBuffer} from './scene-loader.js'
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],lerp=T.MathUtils.lerp,clamp=T.MathUtils.clamp;
 const cv=$('#world'), boot=$('#boot'),bar=$('#loadbar b'),state=$('#state'),veil=$('#veil');
 const v=(x,y,z)=>new T.Vector3(x,z,-y),pos=a=>v(...a);
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.039,750);
 const sun=new T.DirectionalLight(0xffebcc,2.88),hemi=new T.HemisphereLight(0xe2efff,0xffe9d0,1.72)
 let renderer,mode=0,index=0,orb=false,target=new T.Vector3(),radius=32,yaw=0,pitch=0,fov=65,loaded=false,needs=true,flurry=false,raf=0;
+let qualityPreference=readPreference(),qualityKey=resolveQuality(qualityPreference),quality=profiles[qualityKey]
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+let motionEnabled=!reducedMotion.matches,contextLost=false,frames=0,startupMs=0,assetSource='inline'
+const started=performance.now(),moodKeys=['day','snow','night']
+function requestFrame(){
+ if(loaded&&!document.hidden&&!contextLost&&!raf){
+  if(!prev)prev=performance.now()
+  raf=requestAnimationFrame(render)
+ }
+}
+function invalidate(){needs=true;requestFrame()}
+function modalOpen(){return $('#about').open||$('#settings').open}
+function saveRoute(){
+ if(!loaded)return
+ const params=new URLSearchParams({view:views[index][0],mood:moodKeys[mode]})
+ if(index===stairView)params.set('stair',String(stair))
+ try{history.replaceState(null,'','#'+params)}catch{}
+}
+function restoreRoute(){
+ const params=new URLSearchParams(location.hash.slice(1)),view=views.findIndex(([key])=>key===params.get('view'))
+ const weather=moodKeys.indexOf(params.get('mood')),corner=Number(params.get('stair'))
+ if(weather>=0)mode=weather
+ go(view>=0?view:0,params.has('stair')&&Number.isInteger(corner)&&corner>=0&&corner<4?corner:stair)
+}
+function setQuality(preference){
+ qualityPreference=preference;qualityKey=resolveQuality(preference);quality=profiles[qualityKey]
+ savePreference(preference);cv.dataset.quality=qualityKey
+ $('#quality-select').value=preference
+ $('#quality-status').textContent=(preference==='auto'?'已自动选择':'当前画质：')+quality.label
+ configureReflection(quality.reflection,...quality.mirror)
+ if(renderer){
+  const k=Math.min(quality.shadow,renderer.capabilities.maxTextureSize)
+  if(sun.shadow.mapSize.x!==k){sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(k,k)}
+  sun.shadow.needsUpdate=true
+  for(const material of seen)for(const map of [material.map,material.normalMap,material.roughnessMap])if(map){
+   const value=Math.min(quality.anisotropy,renderer.capabilities.getMaxAnisotropy())
+   if(map.anisotropy!==value){map.anisotropy=value;map.needsUpdate=true}
+  }
+  if(snowfall)snowfall.geometry.setDrawRange(0,quality.snow)
+  if(pages)pages.count=quality.paper
+  if(snowfall&&pages)animateFX(tm||5.5)
+  resize(true);invalidate()
+ }
+}
 let night={value:0},snow={value:0},room={value:0},orbital={value:0}
 const weather=[$('#moods').children[0],$('#moods').children[1],$('#moods').children[2]],choice=[]
 const stairView=views.findIndex(([key])=>key==='stairs')
@@ -55,7 +102,7 @@ function surface(m){
  if(tag==='clear'){m.depthWrite=false;m.opacity=.062}
  if(tag==='paperGlass'){m.depthWrite=false;m.opacity=.24}
  if(bush&&m.alphaTest>0)m.alphaToCoverage=true
- for(const map of [m.map,m.normalMap,m.roughnessMap])if(map)map.anisotropy=Math.min(bush?2:8,renderer.capabilities.getMaxAnisotropy())
+ for(const map of [m.map,m.normalMap,m.roughnessMap])if(map)map.anisotropy=Math.min(bush?2:quality.anisotropy,renderer.capabilities.getMaxAnisotropy())
  m.customProgramCacheKey=()=>[bush,grass,glaze,polished,tag==='lawn',glass,tag==='light',tag==='tube',tag==='display',tag==='warmglass'].join('/')
  m.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{winter:snow,dusk:night})
@@ -150,7 +197,9 @@ function weatherAt(i){
  fog.color.set([0xe2ecf7,0xd0dbe6,0x14223e][i]);fog.density=[.0036,.0064,.0062][i]
  if(orb)fog.density=.00117
  if(renderer){renderer.toneMappingExposure=[1.19,1.18,1.16][i];scene.background=fog.color}
- if(snowfall)snowfall.visible=i===1;if(glow)glow.visible=i===2;needs=true
+ if(snowfall){snowfall.visible=i===1;if(i===1)animateFX(tm||5.5)}
+ if(glow)glow.visible=i===2
+ invalidate();saveRoute()
 }
 function lightAt(){
  const close=index===1||index===2||index===3||index===8
@@ -177,7 +226,7 @@ function nightGlow(){
 }
 function lighting(){
  scene.add(sun,hemi,sun.target);sun.castShadow=true
- const k=renderer.capabilities.maxTextureSize>=4096 && window.innerWidth>850?4096:2048;
+ const k=Math.min(quality.shadow,renderer.capabilities.maxTextureSize);
  sun.shadow.mapSize.set(k,k);sun.shadow.bias=-.000092;sun.shadow.normalBias=.022;sun.shadow.radius=2.24;sun.shadow.autoUpdate=false
 }
 
@@ -187,6 +236,7 @@ function particles(){
  const geo=new T.BufferGeometry(),arr=new Float32Array(3*3400)
  flakes=Array.from({length:3400},()=>[Math.random()*27-13.5,Math.random()*26,Math.random()*57-28.5,Math.random()])
  geo.setAttribute('position',new T.BufferAttribute(arr,3).setUsage(T.DynamicDrawUsage))
+ geo.setDrawRange(0,quality.snow)
  snowfall=new T.Points(geo,new T.PointsMaterial({color:0xffffff,size:.044,transparent:true,opacity:.74,depthWrite:false}))
  snowfall.frustumCulled=false;snowfall.visible=false;scene.add(snowfall)
  const sheet=new T.PlaneGeometry(.207,.287,2,3),pt=sheet.attributes.position
@@ -194,21 +244,26 @@ function particles(){
  sheet.computeVertexNormals()
  pages=new T.InstancedMesh(sheet,new T.MeshStandardMaterial({side:T.DoubleSide,color:0xfffdf1,emissive:0x38393b,roughness:.76}),780)
  pages.visible=false;pages.frustumCulled=false;scene.add(pages)
+ pages.count=quality.paper
  leaves=Array.from({length:780},(_,k)=>[k%2?1:-1,Math.random()*52-26,Math.random(),Math.random()*Math.PI*2,Math.random(),Math.random()])
 }
 function animateFX(t){
  if(mode===1){
   const xyz=snowfall.geometry.attributes.position
-  flakes.forEach(([x,y,z,a],k)=>xyz.setXYZ(k,x+Math.sin(t*.86+y)*.53,(y+26-(t*(1.2+.63*a))%26)%26-.24,z+.47*Math.sin(t*1.44+x)))
+  for(let k=0;k<quality.snow;k++){
+   const [x,y,z,a]=flakes[k]
+   xyz.setXYZ(k,x+Math.sin(t*.86+y)*.53,(y+26-(t*(1.2+.63*a))%26)%26-.24,z+.47*Math.sin(t*1.44+x))
+  }
   xyz.needsUpdate=true
  }
  if(flurry){
-  leaves.forEach(([s,z,f,r,d,w],k)=>{
+  for(let k=0;k<quality.paper;k++){
+   const [s,z,f,r,d,w]=leaves[k]
    const p=(f+t*(.091+.069*w))%1,a=t*2.11+r,y=13.31+4.26*Math.sin(p*3.63)-11.4*p+Math.sin(a)*.18
    tmp.position.set(s*(13.16-((1.-Math.exp(-p*4))*(4.5+d*11.22)))+Math.sin(a),y,z+.89*Math.cos(a*.7)+1.4*p)
    tmp.rotation.set(t*3.6+r,r+t+Math.cos(a),a*.6);tmp.scale.setScalar(.38+d*.9)
    tmp.updateMatrix();pages.setMatrixAt(k,tmp.matrix)
-  })
+  }
   pages.instanceMatrix.needsUpdate=true
  }
 }
@@ -224,7 +279,7 @@ function apply(){
  pitch=clamp(pitch,orb?-1.536:-1.56,orb?-.028:1.56)
  camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0)
  if(orb)camera.position.copy(target).addScaledVector(camera.getWorldDirection(new T.Vector3()),-radius)
- camera.fov=fov;camera.updateProjectionMatrix();needs=true
+ camera.fov=fov;camera.updateProjectionMatrix();invalidate()
 }
 function lens(){const w=views[index][4];return T.MathUtils.radToDeg(2*Math.atan(Math.tan(Math.PI*w/360)/clamp(camera.aspect,1.02,2.12)))}
 function go(i,corner=stair){
@@ -241,12 +296,13 @@ function go(i,corner=stair){
  camera.rotation.order='YXZ';camera.lookAt(target);yaw=camera.rotation.y;pitch=camera.rotation.x
  fov=clamp(lens(),37,97);apply();lightAt();weatherAt(mode)
  choice.forEach((e,j)=>e.setAttribute('aria-pressed',i===j))
+ cv.dataset.view=key
  signal()
 }
 let delay
 function visit(i,corner=stair){
  clearTimeout(delay);veil.style.opacity='.79'
- delay=setTimeout(()=>{go(i,corner);requestAnimationFrame(()=>{veil.style.opacity='0'})},155)
+ delay=setTimeout(()=>{go(i,corner);requestAnimationFrame(()=>{veil.style.opacity='0'})},reducedMotion.matches?0:155)
 }
 function zoom(amount){
  if(orb)radius=clamp(radius*Math.exp(amount),16,218)
@@ -258,16 +314,25 @@ let pinch0=0,padX=0,padY=0
 function pinch(){const [a,b]=points.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
 function clean(){$('#ui').inert=document.body.classList.toggle('clean')}
 function interaction(){
- $('#help').onclick=()=>$('#about').showModal();$('#close').onclick=()=>$('#about').close()
+ const openDialog=dialog=>{keys.clear();padX=padY=0;dialog.showModal();invalidate()}
+ $('#help').onclick=()=>openDialog($('#about'));$('#close').onclick=()=>$('#about').close()
+ $('#quality').onclick=()=>openDialog($('#settings'));$('#settings-close').onclick=()=>$('#settings').close()
+ $('#quality-select').onchange=e=>setQuality(e.target.value)
+ $('#motion').checked=motionEnabled
+ $('#motion').onchange=e=>{motionEnabled=e.target.checked;animateFX(tm||5.5);invalidate()}
+ for(const dialog of [$('#about'),$('#settings')])dialog.addEventListener('close',()=>{prev=0;invalidate()})
  $('#about').onclick=e=>{if(e.target.id==='about'){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}}
  $('#clean').onclick=clean;$('#resume').onclick=clean
- $('#full').onclick=async()=>{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}
+ $('#full').onclick=async()=>{
+  try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}
+  catch{hint.textContent='当前浏览器暂不支持全屏，可继续浏览。';hint.style.opacity='1'}
+ }
  if(!document.fullscreenEnabled)$('#full').style.display='none'
  $('#reset').onclick=()=>visit(index)
  $('#paper').onclick=e=>{
   flurry=!flurry;pages.visible=flurry;e.currentTarget.setAttribute('aria-pressed',flurry)
   if(flurry&&[2,3,5,stairView,8].includes(index))visit(6)
-  needs=true
+  animateFX(tm||5.5);invalidate()
  }
  views.forEach(([key,cn],i)=>{
   const b=document.createElement('button');choice.push(b);b.textContent=cn;b.title=cn+' ('+(i+1)+')';b.onclick=()=>visit(i);$('#views').append(b)
@@ -292,12 +357,14 @@ function interaction(){
  function slide(e){
   const r=pad.getBoundingClientRect(),u=e.clientX-r.x-r.width/2,w=e.clientY-r.y-r.height/2,d=Math.max(28,Math.hypot(u,w));padX=u/d;padY=-w/d
   knob.style.transform='translate('+(padX*27)+'px,'+(-padY*27)+'px)'
+   requestFrame()
  }
  pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);slide(e)}
  pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))slide(e)}
+  pad.onpointerup=e=>{if(pad.hasPointerCapture(e.pointerId))pad.releasePointerCapture(e.pointerId)}
  pad.onlostpointercapture=pad.onpointercancel=()=>{padX=padY=0;knob.style.transform='none'}
  window.addEventListener('keydown',e=>{
-  if(e.altKey||e.metaKey||e.ctrlKey||$('#about').open)return
+  if(e.altKey||e.metaKey||e.ctrlKey||modalOpen())return
   let k=e.key.toLowerCase()
   if(!e.repeat){
    if(k==='h')clean()
@@ -305,17 +372,32 @@ function interaction(){
    else if(/^[1-9]$/.test(k)&&+k<=views.length)visit(+k-1)
   }
   if(k.startsWith('arrow'))e.preventDefault()
-  keys.add(k)
+  if(['w','a','s','d','q','e','shift','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);requestFrame()}
  })
  window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()))
  window.addEventListener('blur',()=>{keys.clear();points.clear();padX=padY=0})
  window.addEventListener('resize',resize)
+ window.addEventListener('hashchange',()=>{if(loaded)restoreRoute()})
+ document.addEventListener('visibilitychange',()=>{
+  keys.clear();points.clear();padX=padY=0;prev=0
+  if(document.hidden){cancelAnimationFrame(raf);raf=0}else invalidate()
+ })
+ reducedMotion.addEventListener('change',e=>{motionEnabled=!e.matches;$('#motion').checked=motionEnabled;invalidate()})
+ cv.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();contextLost=true;cancelAnimationFrame(raf);raf=0;keys.clear();padX=padY=0
+  $('#recovery').hidden=false
+ })
+ cv.addEventListener('webglcontextrestored',()=>{
+  contextLost=false;prev=0;sun.shadow.needsUpdate=true;$('#recovery').hidden=true;invalidate()
+ })
+ $('#reload').onclick=()=>location.reload()
 }
-function resize(){
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,2280/innerWidth))
+function resize(preserveFov=false){
+ renderer.setPixelRatio(Math.min(devicePixelRatio,quality.dpr,quality.width/innerWidth,Math.sqrt(quality.pixels/(innerWidth*innerHeight))))
  renderer.setSize(innerWidth,innerHeight,false)
  camera.aspect=innerWidth/innerHeight
- fov=clamp(lens(),37,97);apply()
+ if(preserveFov!==true)fov=clamp(lens(),37,97)
+ apply()
 }
 function step(delta){
  const has=(a,b)=>+(keys.has(a)||keys.has(b)),u=has('w','arrowup')-has('s','arrowdown')+padY,r=has('d','arrowright')-has('a','arrowleft')+padX,j=+keys.has('e')-keys.has('q')
@@ -325,38 +407,69 @@ function step(delta){
  camera.position.x+=scale*(r*Math.cos(yaw)-u*Math.sin(yaw));camera.position.z-=scale*(u*Math.cos(yaw)+r*Math.sin(yaw));camera.position.y+=j*scale
  clampCam();needs=true
 }
-let prev=0,tm=0
+let prev=0,tm=0,lastDraw=0
 function render(now){
- const dt=clamp((now-prev)*.001,0,.08);prev=now;tm+=dt
- if(!$('#about').open)step(dt)
- if(needs||mode===1||flurry){
+ raf=0
+ if(document.hidden||contextLost||!loaded)return
+ const dt=prev?clamp((now-prev)*.001,0,.08):0;prev=now
+ const paused=modalOpen(),animated=!paused&&motionEnabled&&(mode===1||flurry)
+ if(!paused)step(dt)
+ if(animated)tm+=dt
+ if((needs||animated)&&now-lastDraw>=1000/quality.fps-1){
   if(needs)bounce(renderer,scene,camera,mode)
-  if(mode===1||flurry)animateFX(tm)
-  renderer.render(scene,camera);needs=false
+  if(animated)animateFX(tm)
+  renderer.render(scene,camera);needs=false;lastDraw=now;frames++
  }
- raf=requestAnimationFrame(render)
+ if(needs||(!paused&&(animated||keys.size||padX||padY)))requestFrame()
+ else prev=0
 }
 async function openScene(){
+ setQuality(qualityPreference)
+ if(typeof WebAssembly==='undefined'||!MeshoptDecoder.supported)throw new Error('当前浏览器不支持三维模型解码，请使用新版 Chrome 或 Edge。')
  renderer=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:false})
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.toneMapping=T.ACESFilmicToneMapping
- lighting();nightGlow();particles();sky();interaction();resize();bar.style.width='35%'
- const node=$('#asset'),bin=atob(node.textContent.trim());node.remove()
- let arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i)
- let buffer=await new Response(new Blob([arr]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
- state.textContent='正在布置光线和材质';bar.style.width='66%'
- const model=await new GLTFLoader().parseAsync(buffer,'')
+ lighting();nightGlow();particles();sky();interaction();resize();bar.style.width='12%'
+ const asset=$('#asset'),external=!!asset.dataset.src
+ state.textContent=external?'正在下载校园模型':'正在展开校园模型'
+ let {buffer,source}=await loadSceneBuffer(asset,(progress,bytes)=>{
+  bar.style.width=(12+(progress??.25)*43)+'%'
+  state.textContent=(external?'正在下载校园模型':'正在展开校园模型')+(progress==null?' · '+(bytes/1048576).toFixed(1)+' MB':' · '+Math.round(progress*100)+'%')
+ })
+ assetSource=source
+ state.textContent='正在准备模型与贴图';bar.style.width='64%'
+ await MeshoptDecoder.ready
+ const model=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,'')
+ buffer=null
  scene.add(model.scene)
  model.scene.traverse(obj=>{
   if(!obj.isMesh)return
   const m=obj.material;obj.receiveShadow=true;obj.castShadow=!['clear','paperGlass','grass'].includes(m.name)
   surface(m)
  })
- go(0);bar.style.width='91%'
+ restoreRoute();bar.style.width='85%';state.textContent='正在准备光线，即将进入校园'
  await renderer.compileAsync(scene,camera)
+ bounce(renderer,scene,camera,mode)
  renderer.render(scene,camera)
- bar.style.width='100%';loaded=true
- requestAnimationFrame(render)
+ bar.style.width='100%';loaded=true;startupMs=Math.round(performance.now()-started)
+ document.body.dataset.ready='true';saveRoute()
+ window.__campusDiagnostics=Object.freeze({
+  version:'1.1.0-preview',startupMs,source:assetSource,
+  get quality(){return qualityKey},
+  snapshot:()=>({
+   quality:qualityKey,preference:qualityPreference,view:views[index][0],mood:moodKeys[mode],frames,
+   motionEnabled,contextLost,scheduled:!!raf,hidden:document.hidden,
+   camera:{position:camera.position.toArray(),rotation:camera.rotation.toArray().slice(0,3),fov:camera.fov},
+   rendererInfo:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},
+   resolution:[cv.width,cv.height],shadow:quality.shadow,particles:{snow:quality.snow,paper:quality.paper}
+  })
+ })
+ invalidate()
  setTimeout(()=>{boot.style.opacity='0';boot.style.pointerEvents='none';setTimeout(()=>boot.remove(),420);signal()},120)
 }
-openScene().catch(e=>{console.error(e);state.textContent='加载失败，请使用新版 Chrome 或 Edge 并开启硬件加速。'+e.message})
+openScene().catch(e=>{
+ console.error(e);document.body.dataset.ready='error'
+ state.textContent='暂时无法打开校园。'+e.message
+ $('#boot-actions').hidden=false
+ $('#retry').onclick=()=>location.reload()
+})
 
