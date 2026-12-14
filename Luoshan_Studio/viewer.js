@@ -433,7 +433,8 @@ async function openScene(){
  state.textContent=external?'正在下载校园模型':'正在展开校园模型'
  let {buffer,source}=await loadSceneBuffer(asset,(progress,bytes)=>{
   bar.style.width=(12+(progress??.25)*43)+'%'
-  state.textContent=(external?'正在下载校园模型':'正在展开校园模型')+(progress==null?' · '+(bytes/1048576).toFixed(1)+' MB':' · '+Math.round(progress*100)+'%')
+  const detail=progress==null?(Number.isFinite(bytes)?' · '+(bytes/1048576).toFixed(1)+' MB':''):' · '+Math.round(progress*100)+'%'
+  state.textContent=(external?'正在下载校园模型':'正在展开校园模型')+detail
  })
  assetSource=source
  state.textContent='正在准备模型与贴图';bar.style.width='64%'

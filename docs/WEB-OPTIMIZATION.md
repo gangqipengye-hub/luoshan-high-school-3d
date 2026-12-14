@@ -31,6 +31,8 @@ npm run build
 
 将 `dist/` 全部上传到 GitHub Pages 或其他静态网站即可部署。模型资源可以作为普通 gzip 二进制文件提供，浏览器会检查文件头后解压；如果服务器已经按 Content-Encoding 解压，也接受原始 GLB。此分支没有启用或发布 GitHub Pages。
 
+对于 Content-Encoding 响应，加载器通过浏览器原生 `response.arrayBuffer()` 完整读取，并显示下载提示，不使用压缩后的 Content-Length 计算解压数据进度。该路径修复了 Chromium 中手动 reader 已读完解码字节、原始请求却仍报告 `ERR_ABORTED` 的问题；普通 `.gz` 文件继续流式读取并显示接收进度。站点验收保留运行期间网络错误失败断言，同时比较浏览器实际收到的 GLB 长度和 SHA-256。
+
 ## 模型压缩
 
 固定依赖：glTF Transform 4.5.1、meshoptimizer 1.3.0。流程为逐字节一致顶点合并、索引重排、高精度属性量化、accessor 去重及 meshopt 编码。不执行三角形简化，不重新编码贴图，不删除教室或楼梯。

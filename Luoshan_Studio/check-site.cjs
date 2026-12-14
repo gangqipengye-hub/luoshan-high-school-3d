@@ -9,13 +9,15 @@ const {chromium}=require('playwright-core')
 const dist=path.resolve(__dirname,'../dist'),out=path.join(__dirname,'build')
 const reportPath=path.join(out,'site-check.json')
 const timeout=Number(process.env.CHECK_LOAD_TIMEOUT)||120000
+const started=process.hrtime.bigint()
+const timestamp=()=>({at:new Date().toISOString(),elapsedMs:Number(process.hrtime.bigint()-started)/1e6})
 const report={
  startedAt:new Date().toISOString(),target:dist,
  viewport:{width:1280,height:800},reducedMotion:'reduce',qualityPreference:'eco',
- artifacts:[],checks:[],loads:[],requests:[],serverRequests:[],
+ artifacts:[],checks:[],loads:[],contexts:[],requests:[],serverRequests:[],networkEvents:[],events:[],
  pageErrors:[],consoleErrors:[],warnings:[],thirdPartyRequests:[],requestFailures:[],cleanupRequestFailures:[],cleanupEvents:[],failures:[],
  toolNotes:[
-  'In this environment Playwright response.finished() remained pending for HTTP gzip although the scene was ready. Completion is checked through application readiness and a browser fetch.arrayBuffer() integrity check, including GLB magic, length and SHA-256.',
+  'Historical HTTP gzip streaming-read runs emitted native CDP ERR_ABORTED and left response.finished() pending despite complete decoded bytes. Runtime request failures remain hard failures; application readiness and a separate arrayBuffer() integrity check do not waive them.',
   'ERR_ABORTED events emitted while intentionally closing a context or browser are recorded separately from runtime failures.'
  ]
 }
@@ -23,7 +25,9 @@ fs.mkdirSync(out,{recursive:true})
 let transport='gzip-file',phase='home',origin,server,browser,page,closingBrowser=false
 const observed=new Map()
 const closingContexts=new WeakSet()
+const contextEntries=new WeakMap()
 const isModel=url=>/\.glb(?:\.gz)?$/i.test(new URL(url).pathname)
+const event=(name,details={})=>report.events.push({event:name,phase,...timestamp(),...details})
 const fingerprint=file=>{
  const data=fs.readFileSync(path.join(dist,file))
  return {file,bytes:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')}
@@ -42,9 +46,11 @@ function mime(file){
 }
 async function serve(){
  server=http.createServer(async(req,res)=>{
-  const entry={phase,method:req.method,path:req.url,transport}
+  const entry={id:'server-'+(report.serverRequests.length+1),phase,method:req.method,path:req.url,transport,started:timestamp()}
   report.serverRequests.push(entry)
-  res.once('finish',()=>{entry.completed=true})
+  res.once('finish',()=>{entry.completed=true;entry.finished=timestamp()})
+  res.once('close',()=>{entry.closed=timestamp();entry.writableFinished=res.writableFinished})
+  req.once('aborted',()=>{entry.aborted=timestamp()})
   try{
    const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname)
    const file=path.resolve(dist,pathname==='/'?'index.html':pathname.replace(/^\/+/,''))
@@ -52,17 +58,19 @@ async function serve(){
    if(!['GET','HEAD'].includes(req.method)){entry.status=405;res.writeHead(405);res.end();return}
    const stat=await fs.promises.stat(file)
    if(!stat.isFile()){entry.status=404;res.writeHead(404);res.end();return}
-   const encoded=pathname.endsWith('/campus.glb.gz')&&transport==='http-gzip'
+   const encoded=pathname.endsWith('/campus.glb.gz')&&entry.transport==='http-gzip'
    const headers={
     'Content-Type':encoded?'model/gltf-binary':mime(file),
-    'Content-Length':stat.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
+    'Content-Length':stat.size,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+    'X-Site-Check-Request':entry.id
    }
    if(encoded)headers['Content-Encoding']='gzip'
    Object.assign(entry,{status:200,bytes:stat.size,contentEncoding:encoded?'gzip':null})
    res.writeHead(200,headers)
    if(req.method==='HEAD'){res.end();return}
    const stream=fs.createReadStream(file)
-   stream.on('error',error=>{entry.error=error.message;res.destroy(error)})
+   stream.once('end',()=>{entry.fileReadFinished=timestamp()})
+   stream.on('error',error=>{entry.error=error.message;entry.errorAt=timestamp();res.destroy(error)})
    res.on('close',()=>stream.destroy())
    stream.pipe(res)
   }catch(error){
@@ -79,47 +87,85 @@ async function serve(){
  origin='http://127.0.0.1:'+server.address().port
  report.origin=origin
 }
-function observe(){
+async function observe(){
  const context=page.context()
- page.on('pageerror',error=>report.pageErrors.push({phase,message:error.message}))
+ const contextId=contextEntries.get(context).id
+ page.on('pageerror',error=>report.pageErrors.push({phase,contextId,...timestamp(),message:error.message}))
  page.on('console',message=>{
-  const entry={phase,message:message.text().slice(0,2000)}
+  const entry={phase,contextId,...timestamp(),message:message.text().slice(0,2000)}
   if(message.type()==='error')report.consoleErrors.push(entry)
   if(message.type()==='warning')report.warnings.push(entry)
  })
  page.on('request',request=>{
   const url=request.url()
-  const entry={phase,url,method:request.method(),type:request.resourceType()}
+  const entry={id:'request-'+(report.requests.length+1),contextId,phase,url,method:request.method(),type:request.resourceType(),started:timestamp()}
   report.requests.push(entry);observed.set(request,entry)
-  if(/^https?:/i.test(url)&&new URL(url).origin!==origin)report.thirdPartyRequests.push({phase,url})
+  if(/^https?:/i.test(url)&&new URL(url).origin!==origin)report.thirdPartyRequests.push({phase,contextId,requestId:entry.id,url})
  })
  page.on('response',response=>{
   const entry=observed.get(response.request())
-  if(entry)Object.assign(entry,{status:response.status(),contentEncoding:response.headers()['content-encoding']||null})
+  if(entry)Object.assign(entry,{status:response.status(),contentEncoding:response.headers()['content-encoding']||null,
+   serverRequestId:response.headers()['x-site-check-request']||null,response:timestamp()})
+ })
+ page.on('requestfinished',request=>{
+  const entry=observed.get(request)
+  if(entry)Object.assign(entry,{finished:timestamp(),timing:request.timing()})
  })
  page.on('requestfailed',request=>{
-  const entry={phase:observed.get(request)?.phase||phase,at:new Date().toISOString(),url:request.url(),error:request.failure()?.errorText}
+  const original=observed.get(request),failed=timestamp()
+  const entry={phase:original?.phase||phase,contextId,requestId:original?.id||null,serverRequestId:original?.serverRequestId||null,
+   ...failed,url:request.url(),error:request.failure()?.errorText,matchedRequest:Boolean(original),
+   contextClosingStarted:contextEntries.get(context).closingStarted||null,browserClosing:closingBrowser}
+  if(original)Object.assign(original,{failed,timing:request.timing(),error:entry.error})
   if((closingBrowser||closingContexts.has(context))&&entry.error==='net::ERR_ABORTED')report.cleanupRequestFailures.push(entry)
   else report.requestFailures.push(entry)
  })
+ // Record Chromium's original request IDs and network lifecycle independently
+ // of Playwright's requestfinished/requestfailed abstractions. Only model
+ // requests are retained to keep the diagnostic report small.
+ const session=await context.newCDPSession(page),models=new Map()
+ session.on('Network.requestWillBeSent',entry=>{
+  if(!isModel(entry.request.url))return
+  models.set(entry.requestId,entry.request.url)
+  report.networkEvents.push({event:'requestWillBeSent',contextId,cdpRequestId:entry.requestId,url:entry.request.url,
+   cdpTimestamp:entry.timestamp,wallTime:entry.wallTime,...timestamp()})
+ })
+ session.on('Network.responseReceived',entry=>{
+  if(!models.has(entry.requestId))return
+  const headers=entry.response.headers
+  report.networkEvents.push({event:'responseReceived',contextId,cdpRequestId:entry.requestId,url:models.get(entry.requestId),
+   status:entry.response.status,headers,cdpTimestamp:entry.timestamp,...timestamp()})
+ })
+ for(const name of ['loadingFinished','loadingFailed'])session.on('Network.'+name,entry=>{
+  if(!models.has(entry.requestId))return
+  report.networkEvents.push({event:name,contextId,cdpRequestId:entry.requestId,url:models.get(entry.requestId),...entry,...timestamp()})
+ })
+ await session.send('Network.enable')
 }
 async function newPage(){
  const context=await browser.newContext({viewport:report.viewport,deviceScaleFactor:1,reducedMotion:'reduce'})
+ const entry={id:'context-'+(report.contexts.length+1),phase,created:timestamp()}
+ report.contexts.push(entry);contextEntries.set(context,entry)
  // Delivery checks use the documented eco preference. The separate viewer
  // matrix covers automatic and all manual quality modes.
  await context.addInitScript(()=>{localStorage.setItem('luoshan:quality:v1','eco')})
- page=await context.newPage();page.setDefaultTimeout(15000);observe()
+ page=await context.newPage();page.setDefaultTimeout(15000);await observe()
  return context
 }
 async function closeContext(context){
  // DevTools may dispatch requestfailed after context.close() resolves; retain
  // the lifecycle state for this context instead of using a transient flag.
  closingContexts.add(context)
- report.cleanupEvents.push({phase,event:'context-close-started',at:new Date().toISOString()})
+ const entry=contextEntries.get(context)
+ entry.closingStarted=timestamp()
+ report.cleanupEvents.push({phase,contextId:entry.id,event:'context-close-started',...entry.closingStarted})
  await bounded(context.close(),'context cleanup',10000)
+ entry.closed=timestamp()
+ report.cleanupEvents.push({phase,contextId:entry.id,event:'context-close-finished',...entry.closed})
 }
 async function ready(expectedView,expectedMood){
  console.log('STEP',phase,'waiting for viewer readiness')
+ event('viewer-ready-wait-started',{contextId:contextEntries.get(page.context()).id})
  await bounded(page.waitForFunction(()=>['true','error'].includes(document.body.dataset.ready),null,{timeout}),phase+' viewer readiness')
  const state=await page.evaluate(()=>({ready:document.body.dataset.ready,message:document.querySelector('#state')?.textContent||''}))
  assert.equal(state.ready,'true','The viewer must be ready: '+state.message)
@@ -134,7 +180,8 @@ async function ready(expectedView,expectedMood){
  assert.equal(diagnostics.mood,expectedMood,'The clicked weather must survive scene initialization.')
  assert.equal(diagnostics.motionEnabled,false,'Reduced motion must keep continuous effects paused.')
  assert.equal(diagnostics.contextLost,false,'The WebGL context must remain available.')
- report.loads.push({phase,url:page.url(),transport,diagnostics})
+ report.loads.push({phase,contextId:contextEntries.get(page.context()).id,...timestamp(),url:page.url(),transport,diagnostics})
+ event('viewer-ready-confirmed',{contextId:contextEntries.get(page.context()).id})
  return diagnostics
 }
 async function modelResponse(pending,encoding){
@@ -145,6 +192,7 @@ async function modelResponse(pending,encoding){
  return response
 }
 async function decodedModelIntegrity(){
+ event('integrity-fetch-started',{contextId:contextEntries.get(page.context()).id})
  const decoded=zlib.gunzipSync(fs.readFileSync(path.join(dist,'assets/campus.glb.gz')))
  const expected={bytes:decoded.length,sha256:crypto.createHash('sha256').update(decoded).digest('hex')}
  assert.equal(decoded.toString('ascii',0,4),'glTF','The served model must decompress to a GLB file.')
@@ -161,6 +209,7 @@ async function decodedModelIntegrity(){
    sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')}
  },origin+'/assets/campus.glb.gz?check=integrity'),phase+' decoded model integrity',30000)
  report.decodedModelIntegrity={expected,actual}
+ event('integrity-fetch-finished',{contextId:contextEntries.get(page.context()).id})
  assert.equal(actual.status,200)
  assert.equal(actual.contentEncoding,'gzip')
  assert.equal(actual.magic,'glTF','The browser must receive decoded GLB bytes rather than gzip bytes.')
@@ -216,8 +265,8 @@ async function check(){
  await page.screenshot({path:path.join(out,'site-viewer.jpg'),quality:88,timeout:45000})
  pass('website: a real scene link loads the external gzip file and restores its view and mood')
 
- // Isolate delivery modes in fresh browser contexts. Same-page reload can leave
- // Chromium's DevTools response.finished() pending although the scene is ready.
+ // Isolate delivery modes in fresh browser contexts so their request and
+ // cleanup lifecycles can be attributed independently.
  await closeContext(context)
  phase='external-http-gzip';transport='http-gzip'
  context=await newPage()
@@ -245,7 +294,7 @@ async function check(){
    .catch(error=>{report.failureScreenshotError=error.message})
  }finally{
   closingBrowser=true
-  report.cleanupEvents.push({phase,event:'browser-close-started',at:new Date().toISOString()})
+  report.cleanupEvents.push({phase,event:'browser-close-started',...timestamp()})
   if(browser)await bounded(browser.close(),'browser cleanup',10000).catch(error=>report.failures.push(error.message))
   if(server?.listening){server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
   for(const field of ['pageErrors','consoleErrors','thirdPartyRequests','requestFailures']){
