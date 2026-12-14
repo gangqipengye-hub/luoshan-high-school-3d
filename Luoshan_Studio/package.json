@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.80",
+    "esbuild": "^0.25.11",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "playwright-core": "^1.55.0",
+    "three": "^0.180.0"
+  }
+}

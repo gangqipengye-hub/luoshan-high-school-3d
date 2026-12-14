@@ -1,0 +1,7 @@
+const v=require('gltf-validator'),fs=require('fs')
+const data=fs.readFileSync('../罗山高中·新校区/罗山高中_教学楼.glb')
+const doc=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)))
+console.log('Nodes',doc.nodes.length,'meshes',doc.meshes.length,'materials',doc.materials.length,'textures',doc.images.length)
+const counts=doc.meshes.map(mesh=>mesh.primitives.reduce((t,p)=>t+doc.accessors[p.indices].count/3,0))
+console.log('Total with instances',doc.nodes.reduce((t,n)=>t+counts[n.mesh],0),'Unique triangles',counts.reduce((t,n)=>t+n,0))
+v.validateBytes(new Uint8Array(data),{maxIssues:200}).then(({issues:q})=>{console.log(q.numErrors,'errors',q.numWarnings,'warnings',q.numHints,'hints',q.numInfos,'info',q.messages.slice(0,4));if(q.numErrors)process.exitCode=1})

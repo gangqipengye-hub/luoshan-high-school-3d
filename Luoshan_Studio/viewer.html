@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#172d3d"><title>罗山高中 · 新校区教学楼</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#182e3b;color:#fff;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;user-select:none;-webkit-user-select:none}
+canvas#world,#veil,#boot,.shade{position:fixed;inset:0;width:100%;height:100%}#world{display:block;touch-action:none;cursor:grab}#world:active{cursor:grabbing}svg{width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#ui,.shade,#veil,#boot{transition:opacity .32s;pointer-events:none}.shade{background:linear-gradient(180deg,rgba(9,24,36,.37),transparent 19%,transparent 73%,rgba(7,15,24,.46))}
+button{display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;outline-offset:3px;cursor:pointer;white-space:nowrap;color:inherit;background:transparent;border:0;padding:0;transition:background-color .16s,color .16s,opacity .16s}
+button:hover{background:#ffffff20}button:focus-visible{outline:2px solid #ffe3aa}button:active{opacity:.75}
+header,footer,#controls,#hint,#pad,.toolcolumn{position:fixed;display:flex;align-items:center;pointer-events:auto}header{top:max(28px,env(safe-area-inset-top));left:34px;gap:13px;pointer-events:none;color:#fff;text-shadow:0 1px 14px #10233375}
+.logo{width:44px;height:44px;stroke-width:1.35;filter:drop-shadow(0 2px 7px #0002)}
+h1{letter-spacing:.14em;font:600 25px/1.2 STSong,SimSun,serif;margin:0 0 5px}.sub{font-size:12px;letter-spacing:.18em;opacity:.94}
+#controls{right:29px;top:max(28px,env(safe-area-inset-top));gap:10px}
+.glass,.round{background:#15232ecc;border:1px solid #ffffff36;box-shadow:0 5px 24px #1228371c;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.glass{display:flex;align-items:center;gap:2px;border-radius:32px;padding:5px}
+.glass button{font-size:14px;border-radius:28px;line-height:1;height:36px;padding:0 15px;letter-spacing:.045em}.glass button svg{width:17px;height:17px}
+button[aria-pressed=true],.active{color:#142c3a;background:#fffdf7}button[aria-pressed=true]:hover{background:#fff}
+.round{border-radius:50%;width:46px;height:46px}.round:hover{background:#213849ee}
+footer{bottom:max(30px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);gap:11px}
+#views{padding:6px}#views button{height:40px;padding:0 16px;font-weight:500}
+#hint{bottom:97px;left:50%;transform:translateX(-50%);color:#fff;white-space:nowrap;text-shadow:0 1px 5px #000b;font-size:12px;letter-spacing:.06em;gap:13px;transition:opacity .6s;pointer-events:none}
+#hint i{width:3px;height:3px;background:#fffd;border-radius:50%}
+.toolcolumn{flex-direction:column;right:29px;bottom:31px;gap:10px}.toolcolumn .round{width:43px;height:43px}
+#boot,#veil{display:grid;place-items:center;background:#172b37}#veil{opacity:0;transition:opacity .19s}#boot{z-index:20;letter-spacing:.15em;pointer-events:auto}#boot>div{text-align:center;padding:1.7em}#boot #loadbar{height:2px;background:#ffffff2a;margin:24px auto;width:180px;border-radius:2px}#loadbar b{display:block;background:#fff;height:100%;width:10%;transition:width .41s}
+#boot .logo{margin-bottom:16px;width:58px;height:58px}#state{opacity:.89;font-size:13px}dialog{background:#f8f7f2;color:#1e3644;border:none;max-width:min(442px,94vw);max-height:85vh;padding:30px;border-radius:20px;box-shadow:0 14px 100px #0004;outline:none}dialog::backdrop{background:#0a1b26a6;backdrop-filter:blur(5px)}
+dialog #close{position:absolute;right:20px;top:20px;color:#334a58;border:1px solid #d5dbdc;border-radius:22px;width:34px;height:34px}
+h2{margin:0 0 19px;letter-spacing:.09em;font:600 23px/1.4 STSong,SimSun,serif}
+dl{display:grid;grid-template-columns:40% 60%;margin:0;gap:9px 0;line-height:1.6}dt,dd{margin:0}dt{color:#2b4758;font-weight:600}dd{color:#506771}dialog p{border-top:1px solid #ccc;padding-top:16px;margin:21px 0 0;line-height:1.8;color:#516770;font-size:13px}
+body.clean #ui{opacity:0}body.clean #ui *{pointer-events:none!important}#resume{position:fixed;right:12px;bottom:12px;opacity:0;pointer-events:none}body.clean #resume{opacity:.19;pointer-events:auto}body.clean #resume:hover{opacity:1}
+#pad{display:none;bottom:111px;left:20px;width:87px;height:87px;border-radius:50%;touch-action:none;border:1px solid #ffffff70;background:#17304036;place-items:center}
+#pad b{border-radius:50%;border:1px solid #ffffff8c;width:37px;height:37px;background:#ffffff48;pointer-events:none}
+@media(pointer:coarse){#pad{display:grid}#hint{display:none}}
+@media(max-width:850px){#controls{right:14px;top:16px;gap:6px}header{left:16px;top:18px;gap:7px}h1{font-size:20px}.sub{font-size:10px}.logo{width:36px;height:36px}.round{width:41px;height:41px}#moods button{padding:0 10px;height:31px;font-size:13px}#views button{padding:0 13px;height:36px;font-size:13px}.toolcolumn{bottom:108px;right:15px}footer{bottom:max(20px,env(safe-area-inset-bottom))}#hint{bottom:82px}}
+@media(max-width:680px){#moods button{width:31px;padding:0}#moods span{display:none}#views{width:calc(100vw - 24px);justify-content:space-evenly;padding:4px;gap:0}#views button{padding:0;flex:1;font-size:clamp(11px,3.15vw,14px)}#full{display:none}#controls{gap:5px}#controls .round{width:38px;height:38px}.toolcolumn{bottom:90px}#pad{bottom:92px}.toolcolumn .round{width:39px;height:39px}header .logo{display:none}dialog{padding:24px}dl{font-size:12px}}
+@media(max-height:510px){.toolcolumn{bottom:16px;right:16px}#pad{bottom:50px}footer{bottom:13px}#views button{padding:0 10px}#hint{display:none}#controls{top:12px;right:16px}header{top:13px;left:17px}}
+#stairs[hidden]{display:none}
+#stairs{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);padding:4px}
+#stairs button{height:32px;padding:0 14px;font-size:13px}
+@media(max-width:680px){
+ #stairs button{padding:0 11px}
+ #views button{padding:0}
+ .toolcolumn{bottom:max(90px,calc(env(safe-area-inset-bottom) + 66px))}
+}
+@media(pointer:coarse) and (max-width:620px){
+ #ui:has(#stairs:not([hidden])) #pad{bottom:max(134px,calc(env(safe-area-inset-bottom) + 110px))}
+}
+@media(max-height:510px) and (max-width:620px){
+ #views{width:calc(100vw - 126px)}
+ #ui:has(#stairs:not([hidden])) #pad{bottom:67px;width:63px;height:63px;left:8px}
+ .toolcolumn{right:9px;bottom:12px}
+}
+</style>
+</head>
+<body>
+<svg style="position:absolute;display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="mark" viewBox="0 0 48 48"><path d="m3 40 1-29 14 5v21M45 40 44 11l-14 5v21M4 12l11-4 9 3 9-3 11 4M4 20l14 4m-14 5 14 3m12-8 14-4m-14 12 14-3M10 14v25m28 0V14M18 19h12m-12 6h12m-12 6h12M2 41l22-4 22 4M21 15h6"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.4 2.4m11.2 11.2L20 20M20 4l-2.4 2.4M4 20l2.4-2.4"/></symbol>
+<symbol id="snow" viewBox="0 0 24 24"><path d="M12 1v22M3 6.8l18 10.4M3 17.2 21 6.8M9 3l3 3 3-3M9 21l3-3 3 3M3 10l4-1-1-4M18 19l-1-4 4-1m-15 5 1-4-4-1M21 10l-4-1 1-4"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.4 9.4 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/><path d="M17 3v5m-2.5-2.5h5"/></symbol>
+<symbol id="out" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M3 15v6h6"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1.4 0h3M12 7.5h.01" stroke-width="2"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M1.8 12s4-7 10.2-7 10.2 7 10.2 7-4 7-10.2 7S1.8 12 1.8 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="fold" viewBox="0 0 24 24"><path d="M3 10 22 2 15 22l-4-9-8-3Zm8 3L22 2M11 13l-3 5 4-2"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+<symbol id="again" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></symbol>
+</svg>
+<canvas id="world" aria-label="罗山高中新校区三维内院"></canvas><div id="veil"></div>
+<div id="ui"><div class="shade"></div>
+<header><svg class="logo"><use href="#mark"/></svg><div><h1>罗山高中</h1><div class="sub">新校区 · 教学楼</div></div></header>
+<div id="controls">
+<nav id="moods" class="glass" aria-label="场景">
+<button aria-pressed="true" title="晴日" aria-label="晴日"><svg><use href="#sun"/></svg><span>晴日</span></button>
+<button aria-pressed="false" title="初雪" aria-label="初雪"><svg><use href="#snow"/></svg><span>初雪</span></button>
+<button aria-pressed="false" title="晚自习" aria-label="晚自习"><svg><use href="#moon"/></svg><span>晚自习</span></button></nav>
+<button class="round" id="help" title="操作说明" aria-label="操作说明"><svg><use href="#info"/></svg></button>
+<button class="round" id="full" title="全屏" aria-label="全屏"><svg><use href="#out"/></svg></button>
+</div>
+<div id="hint"></div><footer>
+<nav id="stairs" class="glass" aria-label="选择二楼梯口" hidden>
+<button title="面朝大屏左侧，靠大屏端">左1</button><button title="面朝大屏右侧，靠大屏端">右1</button>
+<button title="面朝大屏左侧，靠拍摄端">左7</button><button title="面朝大屏右侧，靠拍摄端">右7</button>
+</nav>
+<nav id="views" class="glass" aria-label="选择视角"></nav></footer>
+<div class="toolcolumn">
+<button class="round" aria-pressed="false" id="paper" title="毕业撒纸" aria-label="毕业撒纸"><svg><use href="#fold"/></svg></button>
+<button class="round" id="reset" title="回到当前机位 (R)" aria-label="回到当前机位"><svg><use href="#again"/></svg></button>
+<button class="round" id="clean" title="隐藏界面 (H)" aria-label="隐藏界面"><svg><use href="#eye"/></svg></button>
+</div>
+<div id="pad" aria-label="移动视点"><b></b></div>
+</div>
+<button class="round" id="resume" aria-label="显示界面"><svg><use href="#eye"/></svg></button>
+<dialog id="about">
+<button id="close" aria-label="关闭"><svg><use href="#cross"/></svg></button><h2>在罗高走走</h2>
+<dl><dt>鼠标拖动</dt><dd>环顾四周，鸟瞰时绕楼旋转</dd><dt>滚轮 / 双指</dt><dd>拉近或拉远</dd>
+<dt>W A S D / 方向键</dt><dd>移动，按住 Shift 加速</dd><dt>Q / E</dt><dd>降低或升高视点</dd>
+<dt>手机操作</dt><dd>左侧摇杆移动，单指转向</dd>
+<dt>1 – 9 / R</dt><dd>切换机位 / 复位</dd>
+<dt>楼梯（8）</dt><dd>切换二楼四个梯口。面朝大屏分左右，1 靠大屏，7 靠拍摄端。</dd>
+<dt>H / 双击画面</dt><dd>隐藏或显示界面</dd><dt>纸飞机</dt><dd>在中庭撒下毕业纸页</dd></dl>
+<p>依据校园照片、视频及卫星影像估算搭建。四楼有一间按照片布置的教室。按 9 查看书桌近景。漫游时可以穿过墙体，迷路时点击底部机位即可返回。</p>
+<p>三维模型与视觉素材 © 2026 gangqipengye-hub · <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer" target="_blank">CC BY 4.0</a>　<a href="https://github.com/gangqipengye-hub/luoshan-high-school-3d" target="_blank" rel="noopener noreferrer">源码与许可</a></p>
+</dialog>
+<div id="boot"><div><svg class="logo"><use href="#mark"/></svg><h1>罗山高中</h1><div id="loadbar"><b></b></div><div id="state">正在打开教学楼模型</div></div></div>
+<script id="asset" type="application/octet-stream">__GLB__</script>
+<script>__SCRIPT__</script></body></html>

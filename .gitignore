@@ -1,0 +1,20 @@
+# Development artifacts
+**/node_modules/
+**/build/
+**/__pycache__/
+*.py[cod]
+*.blend[0-9]*
+*.log
+*.tmp
+*.zip
+*.mp4
+*.mov
+.env
+.env.*
+.venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+

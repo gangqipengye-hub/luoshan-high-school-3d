@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.blend binary
+*.glb binary
+罗山高中·新校区/*.html -text -diff linguist-generated=true
+
